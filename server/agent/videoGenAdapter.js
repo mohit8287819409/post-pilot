@@ -288,7 +288,7 @@ const PROVIDER_PRIORITY = ['veo', 'runway', 'luma', 'kling']
 function providerOrder(preferredProvider = '') {
   const envPref = (process.env.VIDEO_PROVIDER || '').trim().toLowerCase()
   const first = (preferredProvider || envPref || '').trim().toLowerCase()
-  if (!first) return [...PROVIDER_PRIORITY]
+  if (!first || first === 'none' || first === 'ffmpeg' || first === 'free') return []
   return [first, ...PROVIDER_PRIORITY.filter((p) => p !== first)]
 }
 
