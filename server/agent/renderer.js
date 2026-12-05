@@ -9,7 +9,7 @@ const MUSIC_DIR = path.resolve(import.meta.dirname, '../../assets/music')
 // How much a "slow zoom" enlarges the still frame over the length of a scene.
 const ZOOM_AMOUNT = '0.12'
 
-function run(args, { cwd, timeout = 10 * 60 * 1000 } = {}) {
+export function runFfmpeg(args, { cwd, timeout = 10 * 60 * 1000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(FFMPEG, args, { windowsHide: true, cwd })
     let stderr = ''
@@ -330,7 +330,7 @@ async function backdropFor({ scene, style, width, height, canvasW, canvasH, work
   const frameY = Math.round(canvasH * style.frameTop)
 
   if (!hasPhoto) {
-    await run([
+    await runFfmpeg([
       '-hide_banner', '-y',
       '-f', 'lavfi',
       '-i', `gradients=s=${canvasW}x${canvasH}:c0=${palette[0]}:c1=${palette[1]}:x0=0:y0=0:x1=${canvasW}:y1=${canvasH}:d=2:r=30`,
@@ -345,7 +345,7 @@ async function backdropFor({ scene, style, width, height, canvasW, canvasH, work
   await writeFile(photoPath, scene.image)
 
   if (style.photoBg === 'light') {
-    await run(
+    await runFfmpeg(
       [
         '-hide_banner', '-y',
         '-i', photoPath,
@@ -362,7 +362,7 @@ async function backdropFor({ scene, style, width, height, canvasW, canvasH, work
       { cwd: workDir },
     )
   } else if (style.photoBg === 'dark') {
-    await run(
+    await runFfmpeg(
       [
         '-hide_banner', '-y',
         '-i', photoPath,
@@ -387,7 +387,7 @@ async function backdropFor({ scene, style, width, height, canvasW, canvasH, work
       style.tint === 'neon'
         ? ',colorbalance=rs=0.15:gs=-0.05:bs=0.18'
         : ''
-    await run(
+    await runFfmpeg(
       [
         '-hide_banner', '-y',
         '-i', photoPath,
@@ -441,7 +441,7 @@ async function makeMusicBed({ workDir, musicId, duration }) {
   const custom = await findMusicFile(musicId)
   const output = path.join(workDir, 'music.wav')
   if (custom) {
-    await run(
+    await runFfmpeg(
       [
         '-hide_banner', '-y',
         '-stream_loop', '-1', '-i', custom,
@@ -477,7 +477,7 @@ async function makeMusicBed({ workDir, musicId, duration }) {
   // ffmpeg parses an empty filter before the label.
   const filter = `${chain}[a]`
 
-  await run(
+  await runFfmpeg(
     [
       '-hide_banner', '-y',
       ...inputs,
@@ -667,7 +667,7 @@ export async function renderVideo({
     ].filter(Boolean)
 
     const segmentPath = path.join(workDir, `segment_${i}.mp4`)
-    await run(
+    await runFfmpeg(
       [
         '-hide_banner', '-y',
         '-loop', '1', '-i', bgPath,
@@ -697,13 +697,13 @@ export async function renderVideo({
   const outputPath = path.join(workDir, 'final.mp4')
   const musicId = resolveMusic(music, look.id)
   if (musicId === 'none') {
-    await run(
+    await runFfmpeg(
       ['-hide_banner', '-y', '-f', 'concat', '-safe', '0', '-i', 'segments.txt', '-c', 'copy', outputPath],
       { cwd: workDir },
     )
   } else {
     const musicPath = await makeMusicBed({ workDir, musicId, duration: totalDuration })
-    await run(
+    await runFfmpeg(
       [
         '-hide_banner', '-y',
         '-f', 'concat', '-safe', '0', '-i', 'segments.txt',

@@ -149,6 +149,102 @@ Rules:
   }
 }
 
+function sanitizeTopic(topic='') {
+  const banned = /sheru|billa|chhota bheem|bheem|doraemon|shinchan|pokemon|marvel|avengers|spiderman|batman|superman|gta|minecraft|harry potter|elsa|frozen|mickey|tom and jerry|oggy|motu patlu|peppa|ben 10/ig
+  let t = String(topic || '').trim()
+  if (banned.test(t)) {
+    t = t.replace(banned, 'an original cartoon character')
+    t = ('Original story inspired by adventure comedy: ' + t).slice(0, 140)
+  }
+  return t
+}
+
+export async function generateShotList({
+  topic,
+  niche = '',
+  tone = 'energetic',
+  duration = 35,
+  reference = [],
+  language = 'hinglish',
+  style = 'bold',
+  visualMode = 'cartoon',
+  characterPreset = 'cute-baby',
+  characterPrompt = '',
+}) {
+  const refs = reference.slice(0, 6)
+  const lang = languageById(language)
+  const look = styleById(style)
+  const preset = CHARACTER_PRESETS.find((item) => item.id === characterPreset) || CHARACTER_PRESETS[0]
+  const safeTopic = sanitizeTopic(topic)
+  const length = Number(duration) || 35
+  const sceneCount = length <= 20 ? 4 : length <= 35 ? 5 : 6
+  const styleDesc = visualMode === 'cartoon'
+    ? (characterPrompt || preset.prompt)
+    : (characterPrompt || 'Original cinematic 3D animated explainer style, one consistent original mascot/subject, expressive face, clean background, high detail, no real people, no copyrighted characters')
+
+  const prompt = `You are a short-form vertical video director. Create a hook-first shot list for a ${length}s video.
+TOPIC: ${safeTopic}
+NICHE: ${niche || safeTopic}
+TONE: ${tone}
+VISUAL MODE: ${visualMode}
+LANGUAGE: narration and onScreen in ${lang.prompt}. visualPrompt and motionPrompt must be in English.
+VISUAL STYLE: ${look.label} - ${look.desc}
+CHARACTER/STYLE (reuse exactly in every scene): ${styleDesc}
+${refs.length ? `TRENDING REFERENCES (borrow patterns only, never copy visuals/names):\n${refs.map((r) => '- ' + r).join('\n')}` : ''}
+
+Return strict JSON only:
+{
+  "title": "under 70 chars",
+  "hook": "first spoken line, max 12 words",
+  "description": "2-3 sentences + soft CTA",
+  "tags": ["8-12 lowercase keywords"],
+  "visualQuery": "3-6 English words",
+  "scenes": [
+    {
+      "narration": "spoken line for this scene",
+      "onScreen": "max 6 words",
+      "visualPrompt": "detailed English image prompt for original AI generation, include same character/style, action, setting, camera, lighting, no text/logo/watermark",
+      "motionPrompt": "what moves: subject action, camera move, expression, subtle motion",
+      "duration": 4
+    }
+  ]
+}
+
+Rules: exactly ${sceneCount} scenes. Scene 1 is 0-2s hook (fast, curiosity). Middle scenes escalate. Final scene has payoff + loop/CTA. Total duration about ${length}s. Each duration 3-8 seconds. onScreen <= 6 words. Original characters/subjects only; no copyrighted characters, no real celebrities, no brand logos, no text in image. Keep same character/style description in every visualPrompt.`
+
+  const script = await geminiJson(prompt)
+  const scenes = Array.isArray(script.scenes) ? script.scenes : []
+  const normalized = scenes
+    .map((scene, i) => ({
+      sceneNumber: i + 1,
+      narration: String(scene.narration || '').trim(),
+      onScreen: String(scene.onScreen || '').trim().split(/s+/).slice(0, 6).join(' '),
+      visualPrompt: String(scene.visualPrompt || scene.scenePrompt || scene.sceneDescription || '').trim(),
+      motionPrompt: String(scene.motionPrompt || scene.characterAction || 'subtle natural movement, slow camera push-in, expressive face').trim(),
+      duration: Math.max(3, Math.min(8, Number(scene.duration) || Math.round(length / Math.max(1, scenes.length || sceneCount)))),
+      sceneDescription: String(scene.visualPrompt || scene.scenePrompt || scene.sceneDescription || '').trim(),
+      characterAction: String(scene.motionPrompt || scene.characterAction || 'natural movement').trim(),
+      characterExpression: String(scene.characterExpression || 'engaged').trim(),
+      cameraAngle: String(scene.cameraAngle || 'medium').trim(),
+      cameraMovement: String(scene.cameraMovement || 'slow-zoom-in').trim(),
+      lighting: String(scene.lighting || 'cinematic').trim(),
+    }))
+    .filter((scene) => scene.narration)
+    .slice(0, sceneCount)
+
+  return {
+    title: String(script.title || safeTopic).slice(0, 100),
+    hook: String(script.hook || normalized[0]?.narration || '').slice(0, 160),
+    description: String(script.description || '').slice(0, 4800),
+    visualQuery: String(script.visualQuery || safeTopic).trim().slice(0, 120),
+    language: lang.id,
+    style: look.id,
+    characterPreset: preset.id,
+    tags: (Array.isArray(script.tags) ? script.tags : []).map((t) => String(t).toLowerCase()).slice(0, 15),
+    scenes: normalized,
+  }
+}
+
 export async function generateScript({
   topic,
   niche = '',

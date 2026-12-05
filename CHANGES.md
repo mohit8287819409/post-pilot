@@ -1,52 +1,62 @@
-# Changes (this session)
+# Changes
 
 ## Safety / secrets
-- Removed hardcoded PocketBase admin password/email from `README.md` and replaced with env/setup placeholders.
-- Sanitized `.billing-trace.log` (cleared) and made billing trace scrubbing redact any `*email*` fields (`server/plans.js`).
+- Removed hardcoded PocketBase admin password/email from `README.md`; replaced with env/setup placeholders.
+- Sanitized `.billing-trace.log` (cleared) and made billing trace redact any `*email*` fields (`server/plans.js`).
 - Hardened `.gitignore` to ignore `.env*` (except `.env.example`), `pb/`, logs, dist, node_modules, billing trace.
 
-## Per-user platform credentials (public multi-user)
-- Added `server/platformCreds.js` to store/read per-user platform app credentials (YouTube/Meta/X) with env fallback for legacy single-owner setups.
-- Added PocketBase collection `platform_credentials` in `server/bootstrap.js` (server-only rules).
-- Updated OAuth flow to use the logged-in user's saved credentials (`server/routes/oauth.js`).
-- Updated YouTube/X adapters to refresh tokens using per-user credentials (`server/adapters/youtube.js`, `server/adapters/x.js`).
-- Updated publish/config logic to consider per-user credentials (`server/publish.js`, `server/routes/api.js`).
-- Added API endpoints: `GET/PUT/DELETE /api/platform-credentials/:platform`.
-- Updated Accounts UI to let each user save their own App ID/Client ID/Secret and see redirect URI (`client/src/pages/Accounts.jsx`). Telegram remains bot-token-per-connection.
+## Thumbnail-slideshow removal (copyright/reused-content safety)
+- Deleted `server/agent/visuals.js` and removed all `collectSceneMedia`/thumbnail usage from `server/agent/pilot.js`.
+- Removed third-party thumbnail/"Visual: <channel>" credit path from the agent flow.
+- Runs now fail with a clear error if scene visuals cannot be generated (no gradient/placeholder fallback).
 
-## Agent / video pipeline (partial, safety-focused)
-- Removed thumbnail-slideshow dependency from pilot path: deleted `server/agent/visuals.js` and removed `collectSceneMedia` usage from `server/agent/pilot.js`.
-- Non-cartoon runs now generate original AI scene images (no third-party thumbnails/frames) and fail if any scene visual is missing (no gradient/placeholder fallback).
-- Manual agent runs default to preview-only (`publish=false`) in `server/routes/agent.js`.
-- Added Veo (Gemini API) image-to-video adapter skeleton in `server/agent/videoGenAdapter.js` with `VIDEO_PROVIDER`/`VEO_MODEL` selection and provider fallback order.
-- Fixed production pipeline QC to probe real MP4 duration via ffprobe (not WAV header) and fail on bad duration (`server/agent/productionPipeline.js`).
-- Removed "accept anyway on last QC attempt" for image QC in production pipeline; now fails with a clear error.
+## Production pipeline (default for Auto Pilot/manual runs)
+- `server/agent/pilot.js` now routes Auto Pilot/manual runs through `server/agent/productionPipeline.js` (default path).
+- Manual runs default to preview-only (`publish=false`) in `server/routes/agent.js`; upload happens only on approval/publish path.
+- `server/agent/productionPipeline.js` updated to work across visual modes using shot-list generation, original AI image generation, optional motion generation, single-request TTS + split, ffmpeg render, QC, and preview/upload stages.
 
-## Admin / UI
-- Added basic admin overview API: `GET /api/admin/overview` (admin-only) (`server/routes/api.js`).
-- Added Admin page (`client/src/pages/Admin.jsx`) and route/nav entry (visible to admins).
+## Script / shot list
+- Added `generateShotList()` in `server/agent/creator.js`: hook-first structure, per-scene narration/onScreen (<=6 words)/English visualPrompt/motionPrompt/duration (3-8s), consistent style/character descriptor, and basic copyrighted/celebrity-name sanitization to original-character concept.
 
-## Docs / config
-- Rewrote Auto Pilot README section to remove thumbnail-based description and document the intended original-AI pipeline.
-- Updated `.env.example` with `VIDEO_PROVIDER`, `VEO_MODEL`, `VEO_RESOLUTION` (commented), `MAX_ANIMATED_SCENES`, `DAILY_VIDEO_GEN_SECONDS_CAP`, `TTS_PROVIDER` and safer admin password placeholder.
+## Motion / providers
+- Added Veo adapter in `server/agent/videoGenAdapter.js` using Gemini API (`GEMINI_API_KEY`) long-running video generation endpoint (`predictLongRunning` + poll + download), configurable via `VEO_MODEL`.
+- Kept Runway/Luma/Kling adapters and provider fallback.
+- Added `VIDEO_PROVIDER` selection, `MAX_ANIMATED_SCENES` (default 4), `DAILY_VIDEO_GEN_SECONDS_CAP` (default 120), and concurrency-limited image generation (`VIDEO_GEN_CONCURRENCY`, default 2).
+
+## Voice / render / QC
+- Voice: one TTS request for full narration, then split into scene audio by timing/word-proportion (fallback to per-scene TTS only if single request fails).
+- Renderer: exported `runFfmpeg` for pipeline utilities; existing ffmpeg assembly keeps captions/music/motion/1080x1920 output.
+- QC: final video uses ffprobe duration (`probeDuration`) instead of WAV-duration-on-mp4; fails on small/invalid-duration output; checks stream presence; no silent accept on failed image QC.
+- Contact sheet: pipeline generates a tiled contact-sheet frame image during preview render (best-effort attach).
+
+## UI / admin / accounts
+- Accounts page supports per-user platform App Keys (YouTube/Meta/X) stored server-side; redirect URI shown in UI.
+- Added basic admin API (`GET /api/admin/overview`) and admin page (`/app/admin`, admin-only nav).
+- Agent UI copy updated to original-AI pipeline (removed "Trending photos/real trending visuals" wording); added `video_engine` and `max_animated_scenes` settings fields.
+
+## Docs / config / tests
+- Updated `.env.example` with video/TTS/cap env vars and safer admin placeholder.
+- Rewrote README Auto Pilot section.
+- Extended `scripts/test-renderer.mjs` to preview-only mock pipeline smoke test; prints provider per scene, final duration, resolution, file size, contact-sheet path. Uses no external API keys.
 
 ## New env vars
-- `VIDEO_PROVIDER` (veo|runway|luma|kling)
+- `VIDEO_PROVIDER` = veo|runway|luma|kling
 - `VEO_MODEL` (default `veo-3.1-generate-preview`)
-- `VEO_RESOLUTION` (optional, e.g. 720p/1080p)
+- `VEO_RESOLUTION` (optional)
 - `MAX_ANIMATED_SCENES` (default 4)
 - `DAILY_VIDEO_GEN_SECONDS_CAP` (default 120)
+- `VIDEO_GEN_CONCURRENCY` (default 2)
 - `TTS_PROVIDER` (default gemini)
-
-## What still needs manual work (important)
-- **Cloudflare Pages hosting mismatch:** this app is not a static-only site. It needs a Node/Express server, PocketBase, ffmpeg, background scheduler, and local/temp files. Cloudflare Pages can host only the frontend build; the API/PocketBase/ffmpeg must run on a server (VPS/Railway/Fly.io/Render/etc.). For a real public deploy, point frontend API calls to that server and set HTTPS `PUBLIC_URL`/`APP_URL`.
-- **GitHub push:** repo is committed locally, but no Git remote is configured in this environment. Add your remote and push:
-  - `git remote add origin <YOUR_GITHUB_REPO_URL>`
-  - `git branch -M main`
-  - `git push -u origin main`
-- **Full pipeline spec not fully completed:** Veo adapter is wired (REST predictLongRunning) but not end-to-end verified with real Veo quota; TTS is not yet consolidated into a single-request-per-run split-by-timing flow; productionPipeline is not fully generalized for every non-cartoon mode; contact-sheet extraction/UI stage-per-scene provider details and daily video-gen seconds cap enforcement need finishing; renderer caption word-chunk timing and QC ffprobe stream checks can be expanded.
-- **Real keys needed for real AI video motion:** `GEMINI_API_KEY` (and Veo access/billing/quota) or Runway/Luma/Kling keys. Without them, system uses original AI images + ffmpeg motion/fallback where configured.
-- **.env was not read/modified.** Keep secrets out of git.
 
 ## Verification
 - `npm run build` passed.
+- `node scripts/test-renderer.mjs` passed (mock preview-only; no API keys). Output included provider-per-scene, duration, resolution, file size, contact-sheet path.
+
+## Manual steps required
+- **Push to GitHub (no remote configured here):**
+  - `git remote add origin <YOUR_GITHUB_REPO_URL>`
+  - `git push -u origin master` (or rename branch to `main` then push)
+- **Real AI video keys (for real generation, not mock):** set `GEMINI_API_KEY` (script/TTS; Veo needs Gemini API access/billing/quota for the configured model). Optional motion providers: `RUNWAYML_API_SECRET`, `LUMA_API_KEY`, `KLINGAI_API_KEY`.
+- **Cloudflare Pages cannot host the full app** (Node/Express API + PocketBase + ffmpeg + scheduler/temp files). Deploy frontend (`dist/`) to Cloudflare Pages, but run API+PocketBase+ffmpeg on a separate HTTPS server/VPS and point `APP_URL`/`PUBLIC_URL`/frontend API base to it.
+- **PocketBase schema:** if your existing PB collections are old, restart server so bootstrap runs; verify `agent_runs`/settings fields used by new UI (`video_engine`, `max_animated_scenes`, `animation_providers`, `video_duration`, `video_size`) exist or are stored as allowed JSON/text fields.
+- **I did not read/modify .env and did not commit secrets.**

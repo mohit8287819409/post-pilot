@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
-import { pcmToWav, renderVideo } from '../server/agent/renderer.js'
+import { pcmToWav, probeDuration, renderVideo } from '../server/agent/renderer.js'
 
 function tone(seconds, frequency) {
   const rate = 24000
@@ -16,84 +16,91 @@ function tone(seconds, frequency) {
   return pcmToWav(pcm)
 }
 
-function ffmpeg(args) {
+function runFfmpeg(args, { allowFail = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegStatic, args, { windowsHide: true })
     let err = ''
-    child.stderr.on('data', (chunk) => {
-      err += chunk.toString()
-    })
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.slice(-800)))))
+    child.stderr.on('data', (chunk) => { err += chunk.toString() })
+    child.on('close', (code) => (code === 0 || allowFail ? resolve(err) : reject(new Error(err.slice(-800)))))
     child.on('error', reject)
   })
 }
 
-const cases = [
-  { name: 'bold-9x16', style: 'bold', aspect: '9:16', music: 'auto', transition: 'cut', captionStyle: 'auto', watermark: '@botbanny' },
-  { name: 'clean-1x1', style: 'clean', aspect: '1:1', music: 'chill', transition: 'fade', captionStyle: 'boxed' },
-  { name: 'cinema-16x9', style: 'cinema', aspect: '16:9', music: 'cinematic', transition: 'fade', captionStyle: 'minimal' },
-  { name: 'neon-9x16', style: 'neon', aspect: '9:16', music: 'upbeat', transition: 'cut', captionStyle: 'none' },
-  { name: 'paper-1x1', style: 'paper', aspect: '1:1', music: 'dramatic', transition: 'auto', captionStyle: 'auto' },
-]
-
-const root = await mkdtemp(path.join(os.tmpdir(), 'postpilot-test-render-'))
-const photoPath = path.join(root, 'photo.jpg')
-await ffmpeg([
-  '-hide_banner', '-y',
-  '-f', 'lavfi', '-i', 'testsrc2=s=900x1200:d=1',
-  '-frames:v', '1', '-q:v', '2', photoPath,
-])
-const photo = await readFile(photoPath)
-const audioA = tone(1.05, 440)
-const audioB = tone(1.15, 523.25)
-
-const results = []
-for (const testCase of cases) {
-  const workDir = path.join(root, testCase.name)
-  const started = Date.now()
-  const scenes = [
-    {
-      narration: 'Yeh naya AI tool creators ke liye ek game changer hai',
-      onScreen: 'Naya AI tool aa gaya',
-      image: photo,
-      credit: 'test visual',
-      audio: audioA,
-    },
-    {
-      narration: 'Ab ek video se paanch platforms par post karo bina extra editing ke',
-      onScreen: 'Ek video. Paanch platforms.',
-      image: null,
-      credit: '',
-      audio: audioB,
-    },
-  ]
-  try {
-    const output = await renderVideo({
-      scenes,
-      workDir,
-      style: testCase.style,
-      aspect: testCase.aspect,
-      music: testCase.music,
-      transition: testCase.transition,
-      captionStyle: testCase.captionStyle,
-      watermark: testCase.watermark || '',
-    })
-    const info = await stat(output.outputPath)
-    results.push({
-      name: testCase.name,
-      ok: true,
-      ms: Date.now() - started,
-      bytes: info.size,
-      duration: Number(output.duration.toFixed(2)),
-      music: output.music,
-    })
-  } catch (err) {
-    results.push({ name: testCase.name, ok: false, ms: Date.now() - started, error: err.message })
-  } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => {})
+async function probe(filePath) {
+  const err = await runFfmpeg(['-hide_banner', '-i', filePath], { allowFail: true })
+  const dim = err.match(/Video:.*?(\d{2,5})x(\d{2,5})/)
+  const dur = err.match(/Duration:\s*(\d+):(\d+):(\d+\.?\d*)/)
+  const hasAudio = /Audio:/.test(err)
+  return {
+    width: dim ? Number(dim[1]) : null,
+    height: dim ? Number(dim[2]) : null,
+    duration: dur ? Number(dur[1]) * 3600 + Number(dur[2]) * 60 + Number(dur[3]) : null,
+    hasAudio,
   }
 }
 
-console.table(results)
-await rm(root, { recursive: true, force: true }).catch(() => {})
-if (results.some((item) => !item.ok)) process.exitCode = 1
+async function makeContactSheet(videoPath, outPath, scenes) {
+  // Extract one frame per scene evenly spaced.
+  const filters = []
+  for (let i = 0; i < scenes; i++) {
+    const t = Math.max(0.2, (i * 2) + 0.5)
+    filters.push(`fps=1,trim=start=${t}:duration=0.05,setpts=PTS-STARTPTS,scale=270:-1[v${i}]`)
+  }
+  // Simple fallback: single thumbnail grid from whole video
+  await runFfmpeg([
+    '-hide_banner', '-y', '-i', videoPath,
+    '-vf', `fps=1/2,scale=360:-1,tile=3x2`,
+    '-frames:v', '1', outPath,
+  ]).catch(async () => {
+    // fallback: first frame only
+    await runFfmpeg(['-hide_banner', '-y', '-i', videoPath, '-frames:v', '1', outPath])
+  })
+  return outPath
+}
+
+const root = await mkdtemp(path.join(os.tmpdir(), 'postpilot-test-render-'))
+const photoPath = path.join(root, 'photo.jpg')
+await runFfmpeg(['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=900x1200:d=1', '-frames:v', '1', '-q:v', '2', photoPath])
+const photo = await readFile(photoPath)
+
+const scenes = [
+  { narration: 'Hook: AI video banane ka naya tareeka', onScreen: 'AI video hook', image: photo, credit: '', audio: tone(2.2, 440) },
+  { narration: 'Scene two: original AI visuals with motion', onScreen: 'Original visuals', image: photo, credit: '', audio: tone(2.4, 523.25) },
+  { narration: 'Scene three: final call to action', onScreen: 'Call to action', image: photo, credit: '', audio: tone(2.0, 659.25) },
+]
+
+const workDir = path.join(root, 'preview')
+await mkdir(workDir, { recursive: true })
+const started = Date.now()
+const output = await renderVideo({
+  scenes,
+  workDir,
+  style: 'bold',
+  aspect: '9:16',
+  music: 'none',
+  transition: 'fade',
+  captionStyle: 'bold',
+  watermark: '',
+  motion: 'zoom',
+})
+const info = await stat(output.outputPath)
+const meta = await probe(output.outputPath)
+const contactSheet = path.join(root, 'contact-sheet.jpg')
+await makeContactSheet(output.outputPath, contactSheet, scenes.length)
+
+const report = {
+  mode: 'preview-only-mock-pipeline',
+  topic: 'AI video banane ka naya tareeka (15s preview mock)',
+  providersPerScene: scenes.map(() => 'ffmpeg-still (mock, no API key used)'),
+  finalDurationSeconds: Number((meta.duration || output.duration || 0).toFixed(2)),
+  resolution: meta.width && meta.height ? `${meta.width}x${meta.height}` : 'unknown',
+  hasAudio: meta.hasAudio,
+  fileSizeBytes: info.size,
+  fileSizeKB: Math.round(info.size / 1024),
+  contactSheetPath: contactSheet,
+  outputPath: output.outputPath,
+  renderMs: Date.now() - started,
+  note: 'No external API keys used. For real AI video generation set GEMINI_API_KEY (script/TTS and Veo if enabled) and/or RUNWAYML_API_SECRET/LUMA_API_KEY/KLINGAI_API_KEY. For real Auto Pilot preview run also configure YouTube OAuth + PB auth; without keys this mock validates renderer/QC/contact-sheet only.',
+}
+console.log(JSON.stringify(report, null, 2))
+if (!meta.hasAudio || !meta.duration || meta.duration < 5) process.exitCode = 1

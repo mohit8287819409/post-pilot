@@ -113,7 +113,9 @@ const DEFAULT_FORM = {
   target_platforms: ['youtube'],
   topic_category: '',
   watermark: '',
-  visual_mode: 'trending',
+  visual_mode: 'cartoon',
+  video_engine: 'veo',
+  max_animated_scenes: 4,
   character_preset: 'cute-baby',
   character_prompt: '',
   motion: 'auto',
@@ -148,7 +150,9 @@ function formFromSettings(settings = {}) {
       : ['youtube'],
     topic_category: settings.topic_category || '',
     watermark: settings.watermark || '',
-    visual_mode: settings.visual_mode || 'trending',
+    visual_mode: settings.visual_mode || 'cartoon',
+    video_engine: settings.video_engine || 'veo',
+    max_animated_scenes: Number(settings.max_animated_scenes || 4),
     character_preset: settings.character_preset || 'cute-baby',
     character_prompt: settings.character_prompt || '',
     motion: settings.motion || 'auto',
@@ -510,6 +514,8 @@ export default function AgentPage() {
           duration: form.duration,
           watermark: form.watermark,
           visual_mode: form.visual_mode,
+          video_engine: form.video_engine,
+          max_animated_scenes: Number(form.max_animated_scenes || 0),
           character_preset: form.character_preset,
           character_prompt: form.character_prompt,
           motion: form.motion,
@@ -653,7 +659,7 @@ export default function AgentPage() {
         <textarea
           className="agent-command"
           rows={3}
-          placeholder="e.g. Make a video about the AI tools every creator should use in 2026"
+          placeholder="e.g. Make a short video about budget travel hacks for students"
           value={command}
           onChange={(e) => setCommand(e.target.value)}
           onKeyDown={(e) => {

@@ -346,13 +346,22 @@ export async function runAgent({
   running.set(userId, true)
   console.log('[DEBUG] runAgent started for user', userId, 'productionMode=', productionMode)
 
-  // Production pipeline (AI Kids Story Video Studio) — used when the user
-  // requests productionMode with cartoon visuals. It goes through full story
-  // generation, Character Bible, image-to-video animation, voiceover, render,
-  // QC and (optionally) YouTube upload. Stops at 'preview' when publish=false
-  // so the user can approve before publishing.
-  if (productionMode) {
-    const saved = await settingsFor(userId)
+  // Default path: full production pipeline for all visual modes.
+  // Manual runs default to preview-only (publish=false) at route level.
+  return runProductionPipeline({
+    userId,
+    instruction,
+    visibility,
+    publish,
+    runId,
+    onLog,
+    options,
+    platforms,
+    topicCategory,
+    analysis,
+  })
+
+  const saved = await settingsFor(userId)
     const creativeCheck = creativeFromSettings(saved, options)
     if (creativeCheck.visualMode !== 'cartoon') {
       throw new Error('Production mode is currently available for AI cartoon videos only.')
