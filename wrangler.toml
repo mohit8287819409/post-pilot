@@ -1,0 +1,8 @@
+name = "postpilot-frontend"
+compatibility_date = "2026-12-05"
+
+[assets]
+directory = "./dist"
+
+[[pages_functions]]
+# Optional: API routes can be proxied to backend server here if needed
