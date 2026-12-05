@@ -10,6 +10,7 @@ const timestampFields = [
 const usersExtraFields = [
   { name: 'name', type: 'text', max: 120 },
   { name: 'avatar', type: 'file', maxSelect: 1, maxSize: 5242880, mimeTypes: ['image/jpeg', 'image/png', 'image/webp'] },
+  { name: 'google_id', type: 'text', max: 120 },
   { name: 'timezone', type: 'text', max: 80 },
   { name: 'bio', type: 'text', max: 500 },
   { name: 'plan', type: 'select', maxSelect: 1, values: ['free', 'creator', 'studio'] },
@@ -24,6 +25,7 @@ const usersExtraFields = [
   { name: 'plan_provider', type: 'text', max: 40 },
   { name: 'plan_ref', type: 'text', max: 200 },
   { name: 'is_admin', type: 'bool' },
+  { name: 'google_id', type: 'text', max: 120 },
 ]
 
 const collections = [

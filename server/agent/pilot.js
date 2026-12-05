@@ -13,6 +13,7 @@ import { topicForCategory } from './topics.js'
 import { PLATFORMS, prepareTargets, processPost } from '../publish.js'
 
 const running = new Map()
+const globalRendering = new Set()
 
 export function isRunning(userId) {
   return running.has(userId)
@@ -343,7 +344,10 @@ export async function runAgent({
   productionMode = false,
 }) {
   if (running.has(userId)) throw new Error('An agent run is already in progress.')
+  const maxConcurrent = Math.max(1, Number(process.env.MAX_CONCURRENT_RENDERS || '1'))
+  if (globalRendering.size >= maxConcurrent) throw new Error('Server is busy rendering another video. Please try again shortly.')
   running.set(userId, true)
+  globalRendering.add(userId)
   console.log('[DEBUG] runAgent started for user', userId, 'productionMode=', productionMode)
 
   // Default path: full production pipeline for all visual modes.
@@ -600,6 +604,7 @@ export async function runAgent({
     return failed
   } finally {
     running.delete(userId)
+    globalRendering.delete(userId)
   }
 }
 

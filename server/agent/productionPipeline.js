@@ -35,7 +35,6 @@ import {
   llmSanityCheck,
   MAX_REGENERATE_ATTEMPTS,
 } from './qualityControl.js'
-import { collectSceneMedia } from './visuals.js'
 import { aspectById } from './options.js'
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -202,6 +201,7 @@ export async function runProductionPipeline({
     visualMode,
     characterPreset: creative.characterPreset || 'cute-baby',
     characterPrompt: creative.characterPrompt || '',
+    referenceBrief,
   })
   if (!story.scenes?.length) throw new Error('The AI script came back empty. Try another topic.')
   logStage('STORY', `Script ready: "${story.title}" (${story.scenes.length} scenes)`)
@@ -215,6 +215,21 @@ export async function runProductionPipeline({
     name: story.title,
   })
   logStage('CHARACTER', `Style locked: ${bible.label}`)
+
+// --- REFERENCE STYLE BRIEF (Feature 3) ---
+let referenceBrief = null
+if (options?.referenceSource) {
+  logStage('REFERENCE', `Applying style brief from ${options.referenceSource}...`)
+  referenceBrief = options.styleBrief || {}
+  const banned = /sheru|billa|chhota bheem|mickey|pokemon|marvel|avengers|spiderman|batman|superman|gta|minecraft|harry potter|elsa|frozen|motu patlu|peppa|ben 10/ig
+  if (referenceBrief.characterArchetype && banned.test(referenceBrief.characterArchetype)) {
+    referenceBrief.characterArchetype = referenceBrief.characterArchetype.replace(banned, 'an original cartoon character')
+  }
+  if (referenceBrief.storyStructure && banned.test(referenceBrief.storyStructure)) {
+    referenceBrief.storyStructure = referenceBrief.storyStructure.replace(banned, 'an original story')
+  }
+  logStage('REFERENCE', `Style brief applied: ${referenceBrief.artStyle || 'cartoon'} / ${referenceBrief.captionStyle || 'bold'}`)
+}
 
   // --- 3. IMAGE GENERATION (parallel, concurrency-limited) ---
   logStage('IMAGES', `Generating ${story.scenes.length} scene visuals (concurrency ${concurrency})...`)
@@ -271,9 +286,7 @@ export async function runProductionPipeline({
 
   // --- 5. VOICEOVER (one request, then split by timing) ---
   logStage('VOICE', 'Generating voiceover (single request)...')
-  const fullNarration = sceneClips.map((s) => s.narration).filter(Boolean).join('
-
-')
+  const fullNarration = sceneClips.map((s) => s.narration).filter(Boolean).join('\n\n')
   let sceneAudio = []
   try {
     const speech = await synthesizeSpeech(fullNarration, { voice })

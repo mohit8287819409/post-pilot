@@ -170,6 +170,7 @@ export async function generateShotList({
   visualMode = 'cartoon',
   characterPreset = 'cute-baby',
   characterPrompt = '',
+  referenceBrief = null,
 }) {
   const refs = reference.slice(0, 6)
   const lang = languageById(language)
@@ -190,6 +191,9 @@ VISUAL MODE: ${visualMode}
 LANGUAGE: narration and onScreen in ${lang.prompt}. visualPrompt and motionPrompt must be in English.
 VISUAL STYLE: ${look.label} - ${look.desc}
 CHARACTER/STYLE (reuse exactly in every scene): ${styleDesc}
+STYLE BRIEF (follow this art style, pacing and caption style, but use an ORIGINAL character and ORIGINAL story - never copy named characters/brands):
+${JSON.stringify(referenceBrief || {})}
+Guard: ${referenceBrief?.conceptGuard || 'original only'}
 ${refs.length ? `TRENDING REFERENCES (borrow patterns only, never copy visuals/names):\n${refs.map((r) => '- ' + r).join('\n')}` : ''}
 
 Return strict JSON only:

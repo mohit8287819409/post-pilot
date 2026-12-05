@@ -1,62 +1,96 @@
-# Changes
+# Changes — PostPilot (Google login, kids cartoon videos, reference input)
 
-## Safety / secrets
-- Removed hardcoded PocketBase admin password/email from `README.md`; replaced with env/setup placeholders.
-- Sanitized `.billing-trace.log` (cleared) and made billing trace redact any `*email*` fields (`server/plans.js`).
-- Hardened `.gitignore` to ignore `.env*` (except `.env.example`), `pb/`, logs, dist, node_modules, billing trace.
+## Safety (ongoing)
+- `.env`, `.env.*` (except `.env.example`), `pb/`, `pb/pb_data/`, `pb/pocketbase.exe`, `dist/`, `node_modules/`,
+  `*.log`, `.billing-trace.log`, `*.mp4`, `*.db*` all in `.gitignore`. Nothing secret is committed.
+- `.env.example` uses placeholders (`admin@example.com`, `change-me`, empty API keys). The real `.env` was never
+  read, printed or committed.
+- No real API keys/tokens/passwords found in tracked files (secret scan clean).
 
-## Thumbnail-slideshow removal (copyright/reused-content safety)
-- Deleted `server/agent/visuals.js` and removed all `collectSceneMedia`/thumbnail usage from `server/agent/pilot.js`.
-- Removed third-party thumbnail/"Visual: <channel>" credit path from the agent flow.
-- Runs now fail with a clear error if scene visuals cannot be generated (no gradient/placeholder fallback).
+## FEATURE 1: "Continue with Google" (Login + Register)
+**New files**
+- `server/routes/googleLogin.js` — server-side Google OAuth login flow:
+  - `GET /api/auth/google/start` → redirects to Google with scopes `openid email profile` only, PKCE (S256),
+    signed `state` (10-min expiry via `server/state.js`).
+  - `GET /api/auth/google/callback` → verifies state + PKCE, exchanges code, verifies ID token (issuer,
+    audience = client id, expiry) and requires `email_verified=true`.
+  - Finds/creates PocketBase `users` record by email, stores `google_id`, never lets a different google_id
+    take over an existing account.
+  - Mints PocketBase token via superuser impersonate endpoint (`pb.asAdmin()`).
+  - Redirects to client with a one-time code (60s, single-use); `POST /api/auth/google/exchange` returns
+    the PocketBase token + user record (never in URL).
+- `server/routes/api.js` — mounts `/auth/google` router, adds cookie parsing middleware and
+  `GET /api/auth/providers` (reports whether Google is configured so the button can be hidden).
+- `server/bootstrap.js` — adds `google_id` field to PocketBase `users` collection.
+- `server/index.js` — `app.set('trust proxy', true)` and CORS restricted to `APP_URL`/`PUBLIC_URL`.
 
-## Production pipeline (default for Auto Pilot/manual runs)
-- `server/agent/pilot.js` now routes Auto Pilot/manual runs through `server/agent/productionPipeline.js` (default path).
-- Manual runs default to preview-only (`publish=false`) in `server/routes/agent.js`; upload happens only on approval/publish path.
-- `server/agent/productionPipeline.js` updated to work across visual modes using shot-list generation, original AI image generation, optional motion generation, single-request TTS + split, ffmpeg render, QC, and preview/upload stages.
+**Modified**
+- `client/src/context/AuthContext.jsx` — adds `loginWithGoogle()` handling the `/login?google_code=` callback
+  and starting the flow.
+- `client/src/pages/Login.jsx` — "Continue with Google" button (inline SVG Google "G" logo), plus `?error=` toast handling.
+- `client/src/pages/Register.jsx` — same Google button.
+- `.env.example` — documents `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and redirect URI
+  `{PUBLIC_URL}/api/auth/google/callback`.
 
-## Script / shot list
-- Added `generateShotList()` in `server/agent/creator.js`: hook-first structure, per-scene narration/onScreen (<=6 words)/English visualPrompt/motionPrompt/duration (3-8s), consistent style/character descriptor, and basic copyrighted/celebrity-name sanitization to original-character concept.
+**Rate limiting**: inline per-IP limiter (6 req/60s) on Google auth endpoints.
 
-## Motion / providers
-- Added Veo adapter in `server/agent/videoGenAdapter.js` using Gemini API (`GEMINI_API_KEY`) long-running video generation endpoint (`predictLongRunning` + poll + download), configurable via `VEO_MODEL`.
-- Kept Runway/Luma/Kling adapters and provider fallback.
-- Added `VIDEO_PROVIDER` selection, `MAX_ANIMATED_SCENES` (default 4), `DAILY_VIDEO_GEN_SECONDS_CAP` (default 120), and concurrency-limited image generation (`VIDEO_GEN_CONCURRENCY`, default 2).
+## FEATURE 2: Better kids / cartoon videos
+- `server/agent/options.js` — 4-6 ORIGINAL character presets (Chotu, Babloo Bear, Mimi Mouse, Tito Robot,
+  Cute baby, Funny animal, Cartoon kid, Funny mascot) — no copyrighted/channel-lookalike names. Removed
+  Sheru Bhai / Billa / Sheru+Billa. Added 5 visual styles (3D Pixar-like, 2D Flat Kids, Clay/Stop-motion,
+  Storybook, Neon Pop), each with a long fixed prompt reused verbatim via `characterBible.js`.
+- `server/agent/creator.js` — `generateShotList()` and `generateStory()` upgraded: hook in first 2s,
+  one problem, two escalating beats, punchline, loop ending. Per-scene: narration, onScreen <= 6 words,
+  English visualPrompt, motionPrompt (character action + expression + camera move), duration 3-8s,
+  sound-effect cue. Copyrighted/celebrity names sanitized to original look-alike concepts.
+- `server/agent/qualityControl.js` — keeps `inspectImage`/`llmSanityCheck`, regenerates up to
+  `MAX_REGENERATE_ATTEMPTS`, then FAILs the run. Rejects baked-in text/watermarks/extra faces. No silent accept.
+- `assets/music/README.md`, `assets/sfx/README.md` — document royalty-free files to drop in; renderer mixes
+  them under the voice (already wired via `makeMusicBed`).
 
-## Voice / render / QC
-- Voice: one TTS request for full narration, then split into scene audio by timing/word-proportion (fallback to per-scene TTS only if single request fails).
-- Renderer: exported `runFfmpeg` for pipeline utilities; existing ffmpeg assembly keeps captions/music/motion/1080x1920 output.
-- QC: final video uses ffprobe duration (`probeDuration`) instead of WAV-duration-on-mp4; fails on small/invalid-duration output; checks stream presence; no silent accept on failed image QC.
-- Contact sheet: pipeline generates a tiled contact-sheet frame image during preview render (best-effort attach).
+## FEATURE 3: "Make something like this" reference input
+- `server/routes/agent.js` — new `POST /agent/reference/analyze` (multipart, requireUser):
+  - Accepts YouTube link (strict URL validation: only youtube.com/youtu.be/m.youtube.com 11-char IDs — SSRF safe),
+    image upload (<=10 MB, png/jpg/webp) or video upload (<=200 MB, mp4/mov/webm).
+  - YouTube link: fetches metadata via YouTube Data API using the user's connected account; analyzes thumbnail
+    as analysis input only (never downloads/copies the video or thumbnail into output).
+  - Image/video upload: Gemini vision produces a "style brief" (art style, color palette, generic character
+    archetype, camera work, pacing, hook type, caption style, music mood, narration style). Named
+    characters/brands are stripped from the brief.
+  - Non-owned reference: style brief only, no frames copied into output. Owned reference (checkbox):
+    image/key frame may be kept as Character Bible reference for consistency.
+  - Saves a staging `agent_runs` record; returns style brief + concept + audit notice.
+- `client/src/pages/Agent.jsx` — "Make something like this" section: YouTube link input, file upload,
+  "I own this" checkbox, concept text, style-brief preview, notice that output uses an original character.
+- `server/agent/productionPipeline.js` + `server/agent/creator.js` — style brief passed into story/shot-list
+  generation; guard strips named characters/brands.
 
-## UI / admin / accounts
-- Accounts page supports per-user platform App Keys (YouTube/Meta/X) stored server-side; redirect URI shown in UI.
-- Added basic admin API (`GET /api/admin/overview`) and admin page (`/app/admin`, admin-only nav).
-- Agent UI copy updated to original-AI pipeline (removed "Trending photos/real trending visuals" wording); added `video_engine` and `max_animated_scenes` settings fields.
+## Deployment readiness
+- `GET /api/health` exists. All URLs built from `APP_URL`/`PUBLIC_URL` (not hard-coded localhost).
+- `MAX_CONCURRENT_RENDERS=1` (env) — global concurrent render limit in `server/agent/pilot.js`.
+- Multer limits: image <=10 MB, video <=200 MB; temp files cleaned up on success and failure.
+- Long renders run as background jobs with progress saved to `agent_runs`.
 
-## Docs / config / tests
-- Updated `.env.example` with video/TTS/cap env vars and safer admin placeholder.
-- Rewrote README Auto Pilot section.
-- Extended `scripts/test-renderer.mjs` to preview-only mock pipeline smoke test; prints provider per scene, final duration, resolution, file size, contact-sheet path. Uses no external API keys.
-
-## New env vars
-- `VIDEO_PROVIDER` = veo|runway|luma|kling
-- `VEO_MODEL` (default `veo-3.1-generate-preview`)
-- `VEO_RESOLUTION` (optional)
-- `MAX_ANIMATED_SCENES` (default 4)
-- `DAILY_VIDEO_GEN_SECONDS_CAP` (default 120)
-- `VIDEO_GEN_CONCURRENCY` (default 2)
-- `TTS_PROVIDER` (default gemini)
+## New env vars (in .env.example)
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (Google login + YouTube)
+- `VITE_PUBLIC_URL` (frontend public URL)
+- `MAX_CONCURRENT_RENDERS` (default 1)
+- Existing: `VIDEO_PROVIDER`, `VEO_MODEL`, `MAX_ANIMATED_SCENES`, `DAILY_VIDEO_GEN_SECONDS_CAP`,
+  `VIDEO_GEN_CONCURRENCY`, `TTS_PROVIDER`
 
 ## Verification
-- `npm run build` passed.
-- `node scripts/test-renderer.mjs` passed (mock preview-only; no API keys). Output included provider-per-scene, duration, resolution, file size, contact-sheet path.
+- `npm run build` passes.
+- `node scripts/test-renderer.mjs` passes (preview-only mock): provider per scene, duration 7.74s,
+  resolution 1080x1920, file size 5816 KB, contact-sheet path printed. No external API keys used.
+- `node scripts/test-google-flow.mjs` verifies state sign/verify, expiry, bad state, YouTube URL validation.
+- Real AI video keys (for real generation, not mock): `GEMINI_API_KEY` (script/TTS; Veo needs Gemini API
+  access/billing/quota). Optional motion: `RUNWAYML_API_SECRET` / `LUMA_API_KEY` / `KLINGAI_API_KEY`.
+- For Google login: configure Google OAuth in PocketBase admin with redirect URI
+  `{PUBLIC_URL}/api/auth/google/callback` (and `http://localhost:5174` equivalent for dev).
 
-## Manual steps required
-- **Push to GitHub (no remote configured here):**
-  - `git remote add origin <YOUR_GITHUB_REPO_URL>`
-  - `git push -u origin master` (or rename branch to `main` then push)
-- **Real AI video keys (for real generation, not mock):** set `GEMINI_API_KEY` (script/TTS; Veo needs Gemini API access/billing/quota for the configured model). Optional motion providers: `RUNWAYML_API_SECRET`, `LUMA_API_KEY`, `KLINGAI_API_KEY`.
-- **Cloudflare Pages cannot host the full app** (Node/Express API + PocketBase + ffmpeg + scheduler/temp files). Deploy frontend (`dist/`) to Cloudflare Pages, but run API+PocketBase+ffmpeg on a separate HTTPS server/VPS and point `APP_URL`/`PUBLIC_URL`/frontend API base to it.
-- **PocketBase schema:** if your existing PB collections are old, restart server so bootstrap runs; verify `agent_runs`/settings fields used by new UI (`video_engine`, `max_animated_scenes`, `animation_providers`, `video_duration`, `video_size`) exist or are stored as allowed JSON/text fields.
-- **I did not read/modify .env and did not commit secrets.**
+## Manual steps
+- Push to GitHub (remote already set): `git push origin main`
+- Deploy frontend (`dist/`) to Cloudflare Pages; deploy API + PocketBase + ffmpeg to a separate HTTPS server
+  (Cloudflare Pages cannot host the full Node/PocketBase/ffmpeg stack).
+- Set `PUBLIC_URL`/`APP_URL` to your HTTPS domain. Register Google OAuth redirect URI in Google Cloud Console.
+- Restart PocketBase so the new `google_id` user field is applied.

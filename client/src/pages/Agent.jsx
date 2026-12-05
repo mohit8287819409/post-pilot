@@ -36,11 +36,11 @@ import { formatNumber, relativeTime, truncate } from '../lib/format'
 import { inr } from '../lib/plans'
 
 const EXAMPLES = [
-  'Create a viral Hindi kids cartoon story like Sheru Bhai',
+  'Chotu and the magic pencil adventure',
+  'Babloo Bear scared of a cucumber',
+  'Mimi Mouse and the talking parrot',
+  'Tito Robot and the lost balloon',
   'Cute baby funny reaction when the phone rings',
-  'Billa the cat scared of a cucumber',
-  'Motu and his magic pencil adventure',
-  'Little Chotu and the talking parrot',
 ]
 
 const REGIONS = [
@@ -74,16 +74,17 @@ const FALLBACK_OPTIONS = {
   aspects: [{ id: '9:16', label: '9:16 Shorts and Reels' }, { id: '1:1', label: '1:1 Feed square' }, { id: '16:9', label: '16:9 Widescreen' }],
   durations: [{ value: 30, label: '30 seconds' }, { value: 45, label: '45 seconds' }],
   visualModes: [
-    { id: 'trending', label: 'Trending photos', desc: 'Real photos from trending YouTube videos.' },
+    { id: 'trending', label: 'Trending topic', desc: 'Original AI-generated scene based on trending topic.' },
     { id: 'cartoon', label: 'AI cartoon', desc: 'AI drawn cartoon character scenes.' },
   ],
   characterPresets: [
     { id: 'cute-baby', label: 'Cute baby' },
     { id: 'funny-animal', label: 'Funny animal' },
     { id: 'cartoon-kid', label: 'Cartoon kid' },
-    { id: 'sheru-bhai', label: 'Sheru Bhai' },
-    { id: 'billa', label: 'Billa' },
-    { id: 'sheru-billa', label: 'Sheru + Billa' },
+    { id: 'chotu', label: 'Chotu' },
+    { id: 'babloo-bear', label: 'Babloo Bear' },
+    { id: 'mimi-mouse', label: 'Mimi Mouse' },
+    { id: 'tito-robot', label: 'Tito Robot' },
     { id: 'mascot', label: 'Funny mascot' },
     { id: 'anime', label: 'Anime character' },
   ],
@@ -484,7 +485,37 @@ export default function AgentPage() {
     if (!saved) setForm(formFromSettings(settings || form))
   }
 
-  async function startRun() {
+  async function analyzeRef() {
+  if (!refYoutube && !refFile) return
+  setRefBusy(true)
+  try {
+    const formData = new FormData()
+    if (refYoutube) formData.append('youtubeLink', refYoutube)
+    if (refFile) formData.append('file', refFile)
+    if (refConcept) formData.append('concept', refConcept)
+    formData.append('ownsRights', String(refOwnsRights))
+    const res = await api('/agent/reference/analyze', {
+      method: 'POST',
+      body: formData,
+    })
+    setRefBrief(res)
+    if (res.styleBrief?.conceptGuard) {
+      setCommand(res.concept || '')
+    }
+  } catch (err) {
+    toast.error(err?.message || 'Reference analysis failed')
+  } finally {
+    setRefBusy(false)
+  }
+}
+
+function handleRefFile(e) {
+  if (e.target.files?.[0]) setRefFile(e.target.files[0])
+}
+
+const refFileInput = { current: null }
+
+async function startRun() {
     if (starting || running) return
     if (!connectedPlatforms.length) {
       toast.error('Connect a channel in Accounts first.')
@@ -650,13 +681,14 @@ export default function AgentPage() {
           <div>
             <h2>Your always-on short-form studio.</h2>
             <p>
-              Script, trending photos, Hinglish or multilingual voice, music, captions, transitions and
+              Script, original AI visuals, Hinglish or multilingual voice, music, captions, transitions and
               multi-platform publishing — all automatic.
             </p>
           </div>
         </div>
 
-        <textarea
+        <input type="file" accept="image/*,video/*" style={{ display: 'none' }} ref={refFileInput} onChange={handleRefFile} />
+<textarea
           className="agent-command"
           rows={3}
           placeholder="e.g. Make a short video about budget travel hacks for students"
@@ -667,6 +699,67 @@ export default function AgentPage() {
           }}
         />
 
+        <section className="card agent-reference">
+          <div className="card-head">
+            <div>
+              <span className="card-kicker">
+                <Wand2 size={13} /> Make something like this
+              </span>
+              <h2>Create from a reference</h2>
+            </div>
+          </div>
+          <div style={{ padding: '0 16px 16px 16px' }}>
+            <p className="muted" style={{ marginBottom: 12 }}>
+              Paste a YouTube link, or upload an image/screenshot/video. The AI studies the style and makes
+              an <b>original</b> video with a new character and new story - it never copies another creator’s
+              character or video.
+            </p>
+            <div className="agent-ref-row">
+              <input
+                className="input"
+                placeholder="https://youtube.com/watch?v=... or youtu.be/..."
+                value={refYoutube}
+                onChange={(e) => setRefYoutube(e.target.value)}
+              />
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={refOwnsRights}
+                  onChange={(e) => setRefOwnsRights(e.target.checked)}
+                />
+                <span>I own this or have permission to use it</span>
+              </label>
+              <button className="btn" disabled={refBusy || !refYoutube && !refFile} onClick={analyzeRef}>
+                {refBusy ? <Spinner size={15} /> : 'Analyze style'}
+              </button>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <label className="field-label">New concept (optional)</label>
+              <input className="input" placeholder="e.g. a funny robot baking a cake" value={refConcept} onChange={(e) => setRefConcept(e.target.value)} />
+            </div>
+            <div style={{ marginTop: 10, color: '#b42318', fontSize: 12 }}>
+              Output uses an original character inspired by the style. Copying another creator’s character or video is not supported.
+            </div>
+            {refBrief && (
+              <div style={{ marginTop: 12, padding: 12, background: '#f5f5f5', borderRadius: 8, fontSize: 13 }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>Style understood by AI</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, fontSize: 12, color: '#555' }}>
+                  <div><b>Art:</b> {refBrief.artStyle || '-'}</div>
+                  <div><b>Colors:</b> {refBrief.colorPalette || '-'}</div>
+                  <div><b>Character:</b> {refBrief.characterArchetype || '-'}</div>
+                  <div><b>Camera:</b> {refBrief.cameraWork || '-'}</div>
+                  <div><b>Pacing:</b> {refBrief.pacingCutsPer10s || '-'} cuts/10s</div>
+                  <div><b>Hook:</b> {refBrief.hookType || '-'}</div>
+                  <div><b>Caption:</b> {refBrief.captionStyle || '-'}</div>
+                  <div><b>Music:</b> {refBrief.musicMood || '-'}</div>
+                </div>
+                <button className="btn small ghost" onClick={() => { setCommand(refConcept || ''); setRefBrief(null); }}>
+                  Use this concept for a new video
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
         <div className="agent-examples">
           {EXAMPLES.map((example) => (
             <button key={example} className="tag-chip" onClick={() => setCommand(example)}>

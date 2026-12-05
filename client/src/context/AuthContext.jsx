@@ -49,6 +49,8 @@ export function AuthProvider({ children }) {
     }
   }, [refreshFileToken])
 
+  const publicUrl = () => (import.meta.env.VITE_PUBLIC_URL || window.location.origin).replace(/\/$/, '')
+
   const login = useCallback(
     async (email, password) => {
       const auth = await pb.collection('users').authWithPassword(email.trim(), password)
@@ -58,6 +60,42 @@ export function AuthProvider({ children }) {
     },
     [refreshFileToken],
   )
+
+  const loginWithGoogle = useCallback(async () => {
+    const base = publicUrl()
+    const providersRes = await fetch(`${base}/api/auth/providers`)
+    const providers = await providersRes.json()
+    if (!providers.google) throw new Error('Google login is not configured on this server.')
+
+    // Handle callback: exchange one-time code for PB token
+    const codeMatch = window.location.search.match(/[?&]google_code=([^&]+)/)
+    if (codeMatch) {
+      const exchangeRes = await fetch(`${base}/api/auth/google/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: codeMatch[1] }),
+        credentials: 'include',
+      })
+      if (!exchangeRes.ok) throw new Error('Google login exchange failed.')
+      const data = await exchangeRes.json()
+      if (!data.token || !data.record) throw new Error('Invalid Google login response.')
+      localStorage.setItem('pb_token', data.token)
+      pb.authStore.save(data.token, data.record)
+      setUser(data.record)
+      await refreshFileToken()
+      window.history.replaceState({}, document.title, window.location.pathname)
+      return data.record
+    }
+
+    // Start flow: redirect browser to Google
+    const startRes = await fetch(`${base}/api/auth/google/start`, {
+      credentials: 'include',
+      redirect: 'manual',
+    })
+    const location = startRes.headers.get('location')
+    if (!location) throw new Error('No Google authorization URL returned.')
+    window.location.href = location
+  }, [])
 
   const register = useCallback(
     async ({ name, email, password, timezone }) => {
@@ -97,13 +135,14 @@ export function AuthProvider({ children }) {
       loading,
       fileToken,
       login,
+      loginWithGoogle,
       register,
       logout,
       updateProfile,
       refreshFileToken,
       isAuthenticated: Boolean(user),
     }),
-    [user, loading, fileToken, login, register, logout, updateProfile, refreshFileToken],
+    [user, loading, fileToken, login, loginWithGoogle, register, logout, updateProfile, refreshFileToken],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

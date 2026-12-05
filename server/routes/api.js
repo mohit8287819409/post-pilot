@@ -7,6 +7,7 @@ import { PLATFORMS, PLATFORM_META, logActivity, prepareTargets, processPost, rem
 import { mimeFor, IMAGE_EXT, VIDEO_EXT } from '../media.js'
 import { aiProviderInfo } from '../tools/captions.js'
 import { oauthRouter } from './oauth.js'
+import { googleLoginRouter } from './googleLogin.js'
 import { toolsRouter } from './tools.js'
 import { agentRouter } from './agent.js'
 import { billingRouter } from './billing.js'
@@ -28,11 +29,17 @@ const demoMode = () => process.env.DEMO_MODE !== 'false'
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 
 api.use('/oauth', oauthRouter)
+api.use('/auth/google', googleLoginRouter)
 api.use('/tools', upload.single('file'), toolsRouter)
 api.use('/agent', agentRouter)
 api.use('/billing', billingRouter)
 
 api.get('/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }))
+api.get('/auth/providers', (_req, res) => {
+  const googleConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_CLIENT_ID.includes('.'))
+  res.json({ google: googleConfigured })
+})
+
 
 api.get('/config', async (req, res) => {
   // Optional auth: when logged in, report per-user platform configuration.

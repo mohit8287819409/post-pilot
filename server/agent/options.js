@@ -45,6 +45,39 @@ export const MUSIC = [
   { id: 'dramatic', label: 'Dramatic tension' },
 ]
 
+export const VISUAL_STYLES = [
+  {
+    id: 'pixar-3d',
+    label: '3D Pixar-like',
+    desc: 'Bright 3D cartoon with expressive characters and soft lighting.',
+    prompt: 'Pixar-style 3D cartoon render, subsurface scattering skin, soft studio lighting, bright saturated colours, depth of field, octane render',
+  },
+  {
+    id: 'flat-2d',
+    label: '2D Flat Kids',
+    desc: 'Clean flat vector kids animation style.',
+    prompt: 'flat 2D vector kids illustration, thick clean outlines, bright solid colours, no shading, simple shapes, friendly shapes, educational video style',
+  },
+  {
+    id: 'claymation',
+    label: 'Clay / Stop-motion',
+    desc: 'Claymation / stop-motion look with soft matte textures.',
+    prompt: 'claymation stop-motion style, soft matte clay texture, fuzzy felt characters, gentle lighting, playful handmade look',
+  },
+  {
+    id: 'storybook',
+    label: 'Storybook',
+    desc: 'Soft illustrated children book style.',
+    prompt: 'children storybook illustration, watercolour textures, soft edges, gentle colours, hand-drawn lines, warm cosy lighting',
+  },
+  {
+    id: 'neon-pop',
+    label: 'Neon Pop',
+    desc: 'High-energy neon social-media cartoon.',
+    prompt: 'neon pop cartoon style, glowing accent colours, high contrast, energetic social video look, bold outlines',
+  },
+]
+
 export const TRANSITIONS = [
   { id: 'auto', label: 'Auto (match template)' },
   { id: 'fade', label: 'Soft fade' },
@@ -103,25 +136,32 @@ export const CHARACTER_PRESETS = [
       'a curious 3D cartoon boy with messy black hair, big brown eyes, a yellow and white striped t-shirt, blue shorts and red sneakers, Pixar-style soft render, bright saturated colours, soft studio lighting, plain pastel pink gradient background',
   },
   {
-    id: 'sheru-bhai',
-    label: 'Sheru Bhai',
-    desc: 'Desi dog cartoon comedy (Sheru vs Billa style)',
+    id: 'chotu',
+    label: 'Chotu',
+    desc: 'Original curious cartoon boy',
     prompt:
-      'a cartoon Indian village dog character named Sheru with a funny brave expression, wearing a small red turban and a simple kurta, big glossy eyes, Indian animated comedy show style, warm colours, expressive face, simple village background',
+      'an original 3D cartoon boy named Chotu with messy black hair, big expressive brown eyes, a yellow striped t-shirt, blue shorts and red sneakers, Pixar-style soft render, bright saturated colours, soft studio lighting, plain pastel pink gradient background, original character design',
   },
   {
-    id: 'billa',
-    label: 'Billa',
-    desc: 'Cat comedy character (Sheru vs Billa style)',
+    id: 'babloo-bear',
+    label: 'Babloo Bear',
+    desc: 'Original friendly cartoon bear',
     prompt:
-      'a cartoon black-and-white cat character named Billa with a mischievous funny expression, big round eyes, twitching whiskers, Indian animated comedy show style, warm colours, expressive face, simple village background',
+      'an original 3D cartoon bear cub named Babloo with soft light-brown fur, a cream belly patch, big glossy eyes, a tiny red bow tie, Pixar-style soft render, bright saturated colours, soft studio lighting, plain pastel blue gradient background, original character design',
   },
   {
-    id: 'sheru-billa',
-    label: 'Sheru + Billa',
-    desc: 'Both desi characters together for comedy scenes',
+    id: 'mimi-mouse',
+    label: 'Mimi Mouse',
+    desc: 'Original cute cartoon mouse',
     prompt:
-      'Sheru the brave dog in a red turban and kurta standing next to Billa the mischievous black-and-white cat, both cartoon Indian comedy characters with expressive faces, Indian animated show style, warm colours, simple village background',
+      'an original 3D cartoon mouse named Mimi with round grey ears, a small pink nose, big sparkling eyes, a polka-dot dress, Pixar-style soft render, bright saturated colours, soft studio lighting, plain pastel yellow gradient background, original character design',
+  },
+  {
+    id: 'tito-robot',
+    label: 'Tito Robot',
+    desc: 'Original funny robot mascot',
+    prompt:
+      'an original 3D cartoon robot named Tito with a rounded blue-and-white body, big expressive screen eyes, antenna on head, friendly smile, Pixar-style soft render, bright saturated colours, soft studio lighting, plain pastel green gradient background, original character design',
   },
   {
     id: 'mascot',

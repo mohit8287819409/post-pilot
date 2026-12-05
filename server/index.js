@@ -13,7 +13,9 @@ const { startScheduler } = await import('./scheduler.js')
 
 const app = express()
 app.disable('x-powered-by')
-app.use(cors())
+app.set('trust proxy', true)
+const allowedOrigin = process.env.APP_URL || process.env.PUBLIC_URL || '*'
+app.use(cors({ origin: allowedOrigin, credentials: true }))
 app.use(express.json({ limit: '2mb' }))
 
 app.use('/api', api)

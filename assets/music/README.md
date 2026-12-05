@@ -1,13 +1,13 @@
-# Background music library
+# Background music assets
 
-Drop your own licensed tracks here using these names:
+Place royalty-free background music files here for the Auto Pilot video renderer to mix under the voiceover.
 
-- `chill.mp3`
-- `cinematic.mp3`
-- `upbeat.mp3`
-- `dramatic.mp3`
+Naming convention (the renderer matches `music` setting to a file by keyword):
+- `chill.mp3` / `chill.wav` — chill pad
+- `cinematic.mp3` / `cinematic.wav` — cinematic strings
+- `upbeat.mp3` / `upbeat.wav` — upbeat pulse
+- `dramatic.mp3` / `dramatic.wav` — dramatic tension
 
-Supported formats: `.mp3`, `.m4a`, `.wav`, `.ogg`.
+If `MUSIC_DIR` files are missing, the renderer skips music silently (no placeholder audio).
 
-If a track is missing, PostPilot automatically creates a subtle synthesized
-music bed for that mood, so rendering never blocks on external audio.
+All files must be royalty-free / CC0 / your own composition. Do not add copyrighted songs.
